@@ -121,15 +121,25 @@ jobs:
 
       - name: Build GUI
         working-directory: ui
+        shell: bash
         run: yarn tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
       - name: Collect bundles
         shell: bash
         run: |
           mkdir bundle-out
-          find ui/src-tauri/target/${{ matrix.target }}/release/bundle -type f \
+          # src-tauri is a member of the cargo workspace, so cargo places all
+          # artifacts (including the bundle dir) in the workspace-root target
+          # dir. Fall back to the src-tauri-local dir in case that changes.
+          BUNDLE_DIR="target/${{ matrix.target }}/release/bundle"
+          if [ ! -d "$BUNDLE_DIR" ]; then
+            BUNDLE_DIR="ui/src-tauri/target/${{ matrix.target }}/release/bundle"
+          fi
+          echo "Collecting bundles from $BUNDLE_DIR"
+          find "$BUNDLE_DIR" -type f \
             \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \
             -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            ! -name 'linuxdeploy*' ! -name 'AppRun*' \
             -exec cp {} bundle-out/ \;
 
       - name: Upload artifact
