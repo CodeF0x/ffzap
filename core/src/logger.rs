@@ -131,8 +131,13 @@ impl Logger {
 
         fs::create_dir_all(&log_path).unwrap();
 
-        let locale_time = chrono::Local::now().format("%d-%m-%YT%H-%M-%S");
-        let mut current_log = log_path.join(locale_time.to_string());
+        let locale_time = time::OffsetDateTime::now_local()
+            .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+            .format(&time::macros::format_description!(
+                "[day]-[month]-[year]T[hour]-[minute]-[second]"
+            ))
+            .expect("format description is a valid time format");
+        let mut current_log = log_path.join(locale_time);
         current_log.set_extension("log");
 
         (

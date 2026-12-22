@@ -14,7 +14,7 @@ keywords = [
 description = "The core library crate for the ffzap cli and ui."
 
 [dependencies]
-chrono.workspace = true
+time.workspace = true
 dirs.workspace = true
 indicatif.workspace = true
 clap.workspace = true
