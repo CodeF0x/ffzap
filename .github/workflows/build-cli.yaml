@@ -1,4 +1,4 @@
-name: Build CLI
+name: Build CLI and GUI
 
 on:
   workflow_dispatch:
@@ -62,8 +62,80 @@ jobs:
             ffzap.exe
             ${{ matrix.artifact_name }}
 
+  build-ui:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: aarch64
+            target: aarch64-apple-darwin
+            bundles: dmg
+
+          - os: macos-15
+            arch: x86_64
+            target: x86_64-apple-darwin
+            bundles: dmg
+
+          - os: ubuntu-latest
+            arch: x86_64
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+
+          - os: windows-latest
+            arch: x86_64
+            target: x86_64-pc-windows-msvc
+            bundles: msi,nsis
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: ui/yarn.lock
+
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential curl wget file \
+            libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev libdbus-1-dev libfuse2
+
+      - name: Build GUI
+        working-directory: ui
+        run: yarn tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Collect bundles
+        shell: bash
+        run: |
+          mkdir bundle-out
+          find ui/src-tauri/target/${{ matrix.target }}/release/bundle -type f \
+            \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \
+            -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -exec cp {} bundle-out/ \;
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-build-${{ matrix.os }}-${{ matrix.arch }}
+          path: bundle-out/
+
   release:
-    needs: build
+    needs: [build, build-ui]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -85,6 +157,11 @@ jobs:
           files: |
             **/*.exe
             **/*.tar.gz
+            **/*.dmg
+            **/*.msi
+            **/*.AppImage
+            **/*.deb
+            **/*.rpm
           tag_name: ${{ steps.get_latest_release.outputs.latest_release }}
           draft: false
           prerelease: false
