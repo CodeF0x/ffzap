@@ -172,8 +172,14 @@ brew install ffzap
 winget install CodeF0x.ffzap
 ```
 
-**GUI Installation:**
-Download the latest release from [GitHub Releases](https://github.com/CodeF0x/ffzap/releases/latest)
+**GUI Installation (macOS):**
+
+```bash
+brew tap CodeF0x/formulae
+brew install --cask ffzap
+```
+
+On Linux or Windows, download the latest release from [GitHub Releases](https://github.com/CodeF0x/ffzap/releases/latest)
 
 ## Development
 
