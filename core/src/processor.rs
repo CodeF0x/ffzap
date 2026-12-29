@@ -81,7 +81,22 @@ impl Processor {
                             None => vec![],
                         };
 
-                        let final_file_name = Self::build_output_path(&path, &output_pattern);
+                        let Some(final_file_name) = Self::build_output_path(path, &output_pattern)
+                        else {
+                            logger.log_error(
+                                format!(
+                                    "Cannot expand {{{{ext}}}} for {}: the input has no extension",
+                                    path.display()
+                                ),
+                                thread,
+                                verbose,
+                            );
+                            failed_paths
+                                .lock()
+                                .unwrap()
+                                .push(path.display().to_string());
+                            continue;
+                        };
 
                         if Path::new(&final_file_name).exists() && !overwrite {
                             logger.log_error(
@@ -225,9 +240,12 @@ impl Processor {
         self.failed_paths.lock().unwrap().clone()
     }
 
-    fn build_output_path(path: &Path, output_pattern: &str) -> String {
-        let mut final_file_name =
-            output_pattern.replace("{{ext}}", path.extension().unwrap().to_str().unwrap());
+    fn build_output_path(path: &Path, output_pattern: &str) -> Option<String> {
+        let mut final_file_name = if output_pattern.contains("{{ext}}") {
+            output_pattern.replace("{{ext}}", path.extension()?.to_str()?)
+        } else {
+            output_pattern.to_owned()
+        };
         final_file_name =
             final_file_name.replace("{{name}}", &path.file_stem().unwrap().to_str().unwrap());
         final_file_name = final_file_name.replace(
@@ -244,6 +262,27 @@ impl Processor {
                 .to_str()
                 .unwrap_or(""),
         );
-        final_file_name
+        Some(final_file_name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_output_path_extensionless_input_with_fixed_extension() {
+        assert_eq!(
+            Processor::build_output_path(Path::new("tone"), "{{name}}.wav").as_deref(),
+            Some("tone.wav")
+        );
+        assert_eq!(
+            Processor::build_output_path(Path::new("tone"), "{{name}}.{{ext}}"),
+            None
+        );
+        assert_eq!(
+            Processor::build_output_path(Path::new("tone.flac"), "copy.{{ext}}").as_deref(),
+            Some("copy.flac")
+        );
     }
 }
